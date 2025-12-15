@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Entity, Relationship, SourceType } from '../types';
 import { addRelationship } from '../services/caseService';
@@ -5,9 +6,10 @@ import { addRelationship } from '../services/caseService';
 interface RelationshipBuilderProps {
   entities: Entity[];
   onRelationshipAdded: () => void;
+  readOnly?: boolean;
 }
 
-export const RelationshipBuilder: React.FC<RelationshipBuilderProps> = ({ entities, onRelationshipAdded }) => {
+export const RelationshipBuilder: React.FC<RelationshipBuilderProps> = ({ entities, onRelationshipAdded, readOnly }) => {
   const [fromId, setFromId] = useState<string>('');
   const [toId, setToId] = useState<string>('');
   const [relType, setRelType] = useState<string>('');
@@ -35,6 +37,10 @@ export const RelationshipBuilder: React.FC<RelationshipBuilderProps> = ({ entiti
     onRelationshipAdded();
     setRelType('');
   };
+
+  if (readOnly) {
+      return null;
+  }
 
   return (
     <div className="bg-slate-50 p-6 rounded-xl border border-slate-100">

@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { getCaseData, generateHints, resetCaseData } from './services/caseService';
+import { getCaseData, generateHints, resetCaseData, exportCaseData } from './services/caseService';
 import { TimelineView } from './components/TimelineView';
 import { RelationshipGraph } from './components/RelationshipGraph';
 import { RelationshipBuilder } from './components/RelationshipBuilder';
@@ -47,6 +47,9 @@ const App: React.FC = () => {
   
   const caseData = useMemo(() => getCaseData(), [dataVersion]);
   const hints = useMemo(() => generateHints(caseData), [caseData]);
+  
+  // Read-only logic for closed/archived cases
+  const isReadOnly = caseData.status === 'Closed' || caseData.status === 'Archived';
 
   const refreshData = () => setDataVersion(v => v + 1);
 
@@ -57,6 +60,7 @@ const App: React.FC = () => {
   }, []);
 
   const handlePrint = () => window.print();
+  const handleExport = () => exportCaseData();
 
   const handleReset = () => {
       if(confirm("This will wipe all local changes and reset to the mock case. Continue?")) {
@@ -70,6 +74,12 @@ const App: React.FC = () => {
       case Tab.Dashboard:
         return (
           <div className="space-y-8 animate-fade-in">
+            {isReadOnly && (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4 flex items-center gap-3">
+                     <svg className="w-5 h-5 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                     <span className="text-sm font-bold text-yellow-800">Case is {caseData.status}. Read-only mode active. Editing disabled to preserve integrity.</span>
+                </div>
+            )}
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
                <StatCard title="Total Entities" value={caseData.entities.length} color="bg-blue-500" icon={Icons.Entities} />
                <StatCard title="Timeline Events" value={caseData.timeline.length} color="bg-green-500" icon={Icons.Timeline} />
@@ -120,18 +130,20 @@ const App: React.FC = () => {
            <div className="bg-white shadow-card rounded-2xl p-6 sm:p-8 border border-slate-50 animate-fade-in">
              <div className="flex justify-between items-center mb-8">
                  <h3 className="text-xl font-bold text-slate-800">Unified Timeline</h3>
-                 <button onClick={() => setActiveTab(Tab.Documents)} className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline">
-                    + Add Event
-                 </button>
+                 {!isReadOnly && (
+                    <button onClick={() => setActiveTab(Tab.Documents)} className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline">
+                        + Add Event
+                    </button>
+                 )}
              </div>
-             <TimelineView events={caseData.timeline} onUpdate={refreshData} />
+             <TimelineView events={caseData.timeline} onUpdate={refreshData} readOnly={isReadOnly} />
            </div>
         );
       case Tab.Graph:
         return (
           <div className="space-y-6 animate-fade-in">
               <div className="bg-white shadow-card rounded-2xl p-6 border border-slate-50">
-                <RelationshipBuilder entities={caseData.entities} onRelationshipAdded={refreshData} />
+                <RelationshipBuilder entities={caseData.entities} onRelationshipAdded={refreshData} readOnly={isReadOnly} />
               </div>
               <div className="bg-white shadow-card rounded-2xl p-6 border border-slate-50 overflow-hidden">
                 <div className="flex justify-between items-center mb-4">
@@ -149,13 +161,13 @@ const App: React.FC = () => {
                  <h3 className="text-xl font-bold text-slate-800">Case Entities</h3>
                  <span className="text-sm text-slate-500">{caseData.entities.length} total</span>
              </div>
-            <EntityList entities={caseData.entities} />
+            <EntityList entities={caseData.entities} readOnly={isReadOnly} />
           </div>
         );
       case Tab.Documents:
         return (
             <div className="animate-fade-in">
-                <DocumentUpload />
+                <DocumentUpload readOnly={isReadOnly} />
             </div>
         );
       case Tab.Report:
@@ -183,11 +195,19 @@ const App: React.FC = () => {
           </div>
           <div className="flex items-center space-x-2 sm:space-x-4">
              <button
-               onClick={handleReset}
-               className="text-xs font-medium text-red-500 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors"
+               onClick={handleExport}
+               className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 px-3 py-1.5 rounded transition-colors border border-slate-200"
              >
-               Reset
+               Export Backup
              </button>
+             {!isReadOnly && (
+                <button
+                onClick={handleReset}
+                className="text-xs font-medium text-red-500 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors"
+                >
+                Reset
+                </button>
+             )}
              <button 
                onClick={handlePrint}
                className="inline-flex items-center px-3 py-1.5 border border-slate-200 text-xs font-semibold rounded-lg text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
@@ -248,7 +268,11 @@ const App: React.FC = () => {
             
             <div className="pt-8 mt-8 border-t border-slate-200/60">
                 <p className="px-4 text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">Quick Actions</p>
-                <button onClick={() => setActiveTab(Tab.Documents)} className="w-full text-left px-4 py-2 text-sm text-slate-600 hover:bg-white hover:shadow-sm rounded-lg transition-all flex items-center gap-2">
+                <button 
+                    onClick={() => !isReadOnly && setActiveTab(Tab.Documents)} 
+                    disabled={isReadOnly}
+                    className={`w-full text-left px-4 py-2 text-sm rounded-lg transition-all flex items-center gap-2 ${isReadOnly ? 'text-slate-400 cursor-not-allowed' : 'text-slate-600 hover:bg-white hover:shadow-sm'}`}
+                >
                     <span className="text-xl leading-none text-blue-500">+</span> Add Data
                 </button>
             </div>

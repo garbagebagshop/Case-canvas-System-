@@ -5,13 +5,15 @@ import { updateEntity } from '../services/caseService';
 
 interface EntityListProps {
   entities: Entity[];
+  readOnly?: boolean;
 }
 
-export const EntityList: React.FC<EntityListProps> = ({ entities }) => {
+export const EntityList: React.FC<EntityListProps> = ({ entities, readOnly }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tempOffset, setTempOffset] = useState<number>(0);
 
   const startEdit = (entity: Entity) => {
+    if (readOnly) return;
     setEditingId(entity.entity_id);
     setTempOffset(entity.time_offset_seconds || 0);
   };
@@ -67,11 +69,11 @@ export const EntityList: React.FC<EntityListProps> = ({ entities }) => {
                             <button onClick={() => saveEdit(entity)} className="text-green-600 hover:text-green-800 font-bold px-2">Save</button>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-2 group cursor-pointer" onClick={() => startEdit(entity)}>
+                        <div className={`flex items-center gap-2 group ${readOnly ? '' : 'cursor-pointer'}`} onClick={() => startEdit(entity)}>
                             <span className={`text-xs px-2 py-1 rounded border ${entity.time_offset_seconds ? 'bg-yellow-50 border-yellow-200 text-yellow-700 font-semibold' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>
                                 {entity.time_offset_seconds ? `${entity.time_offset_seconds > 0 ? '+' : ''}${entity.time_offset_seconds}s Sync` : 'No Time Offset'}
                             </span>
-                            <svg className="w-3 h-3 text-slate-300 group-hover:text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                            {!readOnly && <svg className="w-3 h-3 text-slate-300 group-hover:text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>}
                         </div>
                       )}
                    </div>

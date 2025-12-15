@@ -1,6 +1,11 @@
+
 import React, { useState, useRef } from 'react';
 import { EntityType, SourceType, ConfidenceLevel, Entity, TimelineEvent, Relationship } from '../types';
-import { addEntity, addTimelineEvent, addRelationship, analyzeDocumentText } from '../services/caseService';
+import { addEntity, addTimelineEvent, addRelationship, analyzeDocumentText, computeSHA256 } from '../services/caseService';
+
+interface DocumentUploadProps {
+    readOnly?: boolean;
+}
 
 const ExtractedDateRow: React.FC<{ 
   originalDateStr: string; 
@@ -69,12 +74,13 @@ const ExtractedDateRow: React.FC<{
   );
 };
 
-export const DocumentUpload: React.FC = () => {
+export const DocumentUpload: React.FC<DocumentUploadProps> = ({ readOnly }) => {
   const [uploadMode, setUploadMode] = useState<'narrative' | 'csv'>('narrative');
   const [docTitle, setDocTitle] = useState('');
   const [docSource, setDocSource] = useState<SourceType>(SourceType.FIR);
   const [docContent, setDocContent] = useState('');
   const [docId, setDocId] = useState<string | null>(null);
+  const [fileHash, setFileHash] = useState<string | null>(null);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   
   const [extractedData, setExtractedData] = useState<{
@@ -90,15 +96,27 @@ export const DocumentUpload: React.FC = () => {
   const [csvPreview, setCsvPreview] = useState<string[][]>([]);
   const [csvMapping, setCsvMapping] = useState({ dateCol: 0, descCol: 1, sourceCol: -1 });
 
+  if (readOnly) {
+      return (
+          <div className="text-center py-12 bg-slate-50 rounded-xl border-2 border-dashed border-slate-200">
+              <p className="text-slate-400">Document upload is disabled in Read-only mode.</p>
+          </div>
+      );
+  }
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setDocTitle(file.name);
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const text = event.target?.result as string;
       setDocContent(text);
+      // Integrity Hash
+      const hash = await computeSHA256(text);
+      setFileHash(hash);
+      
       if (uploadMode === 'csv') {
         parseCSVPreview(text);
       }
@@ -130,7 +148,8 @@ export const DocumentUpload: React.FC = () => {
       primary_identifier: docTitle || 'Untitled Document',
       description: docContent.substring(0, 50) + '...',
       source: docSource,
-      notes: 'Uploaded via Manual Entry'
+      notes: 'Uploaded via Manual Entry',
+      file_hash: fileHash || undefined
     };
     addEntity(newDoc);
     setDocId(newDocId);
@@ -154,7 +173,8 @@ export const DocumentUpload: React.FC = () => {
           primary_identifier: docTitle || 'Untitled Document',
           description: docContent.substring(0, 50) + '...',
           source: docSource,
-          notes: 'Auto-created container'
+          notes: 'Auto-created container',
+          file_hash: fileHash || undefined
         };
         addEntity(newDoc);
         setDocId(currentDocId);
@@ -295,6 +315,11 @@ export const DocumentUpload: React.FC = () => {
                   onChange={handleFileUpload}
                   className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
                />
+               {fileHash && (
+                   <div className="text-[10px] text-green-600 font-mono mt-1 break-all">
+                       SHA256 Verified: {fileHash}
+                   </div>
+               )}
             </div>
         </div>
 
@@ -314,13 +339,20 @@ export const DocumentUpload: React.FC = () => {
                         ref={textAreaRef}
                         rows={16}
                         value={docContent}
-                        onChange={e => setDocContent(e.target.value)}
+                        onChange={e => {
+                            setDocContent(e.target.value);
+                            setFileHash(null); // Reset hash on manual edit
+                        }}
                         className="block w-full rounded-xl border-slate-200 shadow-inner focus:border-blue-500 focus:ring-blue-500 sm:text-sm p-4 font-mono leading-relaxed bg-slate-50 focus:bg-white resize-y"
                         placeholder="Paste case text, witness statements, or reports here..."
                     />
                      <div className="flex flex-col sm:flex-row justify-between gap-4 mt-4">
                         <button 
-                            onClick={() => setDocContent("On 2023-10-27 at 14:52, suspect John Doe called 9988776655. He emailed contact@evil.com later.")}
+                            onClick={() => {
+                                const sample = "On 2023-10-27 at 14:52, suspect John Doe called 9988776655. He emailed contact@evil.com later.";
+                                setDocContent(sample);
+                                setFileHash(null);
+                            }}
                             className="text-sm text-blue-600 hover:text-blue-800 hover:underline"
                         >
                             Load Sample Data
@@ -433,6 +465,7 @@ export const DocumentUpload: React.FC = () => {
                     onChange={e => {
                         setDocContent(e.target.value);
                         parseCSVPreview(e.target.value);
+                        setFileHash(null);
                     }}
                     className="block w-full rounded-xl border-slate-200 shadow-inner focus:border-blue-500 focus:ring-blue-500 text-xs font-mono p-4 bg-slate-50 focus:bg-white"
                     placeholder="Date,Description,Caller,Receiver..."

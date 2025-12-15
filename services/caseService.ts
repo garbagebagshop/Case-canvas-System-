@@ -31,6 +31,27 @@ export const getCaseData = (): CaseData => {
   return currentCase;
 };
 
+// --- DATA INTEGRITY & BACKUP ---
+
+export const computeSHA256 = async (text: string): Promise<string> => {
+  const msgBuffer = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+};
+
+export const exportCaseData = () => {
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentCase, null, 2));
+  const downloadAnchorNode = document.createElement('a');
+  downloadAnchorNode.setAttribute("href", dataStr);
+  downloadAnchorNode.setAttribute("download", `${currentCase.case_id}_backup_${new Date().toISOString().split('T')[0]}.json`);
+  document.body.appendChild(downloadAnchorNode);
+  downloadAnchorNode.click();
+  downloadAnchorNode.remove();
+};
+
+// --- CRUD OPERATIONS ---
+
 export const addEntity = (entity: Entity) => {
   currentCase = {
     ...currentCase,
@@ -101,8 +122,6 @@ export const getNormalizedTimeline = (data: CaseData): { event: TimelineEvent, o
     let offset = 0;
     
     // Check if any related entity is a Camera with an offset
-    // In a real scenario, we might link the Source Device explicitly. 
-    // Here we assume if a Camera is tagged in the event, it's the source.
     const cameraEntity = data.entities.find(e => 
       e.type === EntityType.Camera && 
       event.related_entity_ids.includes(e.entity_id) &&
@@ -165,18 +184,16 @@ export const generateHints = (data: CaseData): AnalyticalHint[] => {
         message: `Timeline Gap: No recorded events for ${diffHours.toFixed(1)} hours between ${current.toLocaleTimeString()} and ${next.toLocaleTimeString()}.`,
         related_event_ids: [normalizedTimeline[i].event.event_id, normalizedTimeline[i+1].event.event_id],
         source_attribution: [SourceType.Other],
-        confidence: ConfidenceLevel.High
+        confidence: ConfidenceLevel.High,
+        timestamp: `${current.toLocaleTimeString()} - ${next.toLocaleTimeString()}`
       });
     }
   }
 
-  // 2. SIMULTANEOUS PRESENCE (Conflict)
-  // Check if an entity appears in multiple events at the *exact* same time (or very close, e.g., 1 min)
-  // but from different sources or locations.
-  const eventsByTime = new Map<string, string[]>(); // Time bucket (min) -> event IDs
+  // 2. SIMULTANEOUS PRESENCE (Conflict -> Observed Inconsistency)
+  const eventsByTime = new Map<string, string[]>();
   
   normalizedTimeline.forEach(item => {
-      // Round to nearest minute for "simultaneous" check
       const timeKey = item.event.datetime.substring(0, 16); 
       const existing = eventsByTime.get(timeKey) || [];
       eventsByTime.set(timeKey, [...existing, item.event.event_id]);
@@ -203,18 +220,19 @@ export const generateHints = (data: CaseData): AnalyticalHint[] => {
                const entName = getEntityName(entId);
                hints.push({
                   type: 'Conflict',
-                  message: `Entity '${entName}' is placed in multiple simultaneous events around ${timeKey}. Verify distinct locations.`,
+                  // NEUTRAL LANGUAGE ENFORCEMENT
+                  message: `Observed Inconsistency: Entity '${entName}' appears in simultaneous events around ${timeKey}. Distinct locations require verification.`,
                   entity_ids: [entId],
                   related_event_ids: eventIds,
                   source_attribution: Array.from(sources),
-                  confidence: ConfidenceLevel.Medium
+                  confidence: ConfidenceLevel.Medium,
+                  timestamp: timeKey
                });
           });
       }
   });
 
   // 3. WITNESS vs TECH VARIANCE
-  // Compare Witness statements to Tech (CCTV/CDR) data for the same entity within a time window.
   const witnessEvents = normalizedTimeline.filter(t => t.event.source === SourceType.Witness);
   const techEvents = normalizedTimeline.filter(t => [SourceType.CCTV, SourceType.CDR].includes(t.event.source));
 
@@ -225,21 +243,20 @@ export const generateHints = (data: CaseData): AnalyticalHint[] => {
           const tTime = new Date(tItem.event.datetime).getTime();
           const diffMinutes = Math.abs(tTime - wTime) / (1000 * 60);
 
-          // Find intersection of entities
           const commonEntities = wItem.event.related_entity_ids.filter(id => tItem.event.related_entity_ids.includes(id));
           
           if (commonEntities.length > 0) {
-              // If they are related to the same entity, check timing.
-              // If they are somewhat close (within 2 hours) but significantly different (>15 mins), flag it.
               if (diffMinutes > 15 && diffMinutes < 120) {
                   const entNames = commonEntities.map(id => getEntityName(id)).join(', ');
                   hints.push({
                       type: 'Variance',
-                      message: `Timing Mismatch: Witness places '${entNames}' at ${new Date(wTime).toLocaleTimeString()}, but technical evidence records activity at ${new Date(tTime).toLocaleTimeString()} (${diffMinutes.toFixed(0)} min diff).`,
+                      // NEUTRAL LANGUAGE ENFORCEMENT
+                      message: `Timing Variance: Witness recollection for '${entNames}' differs from technical record (${diffMinutes.toFixed(0)} min difference).`,
                       entity_ids: commonEntities,
                       related_event_ids: [wItem.event.event_id, tItem.event.event_id],
                       source_attribution: [SourceType.Witness, tItem.event.source],
-                      confidence: ConfidenceLevel.Medium
+                      confidence: ConfidenceLevel.Medium,
+                      timestamp: wItem.event.datetime
                   });
               }
           }
@@ -247,7 +264,6 @@ export const generateHints = (data: CaseData): AnalyticalHint[] => {
   });
 
   // 4. FREQUENCY / REPETITION SIGNALS
-  // Count entity occurrences in timeline
   const entityCounts = new Map<string, number>();
   data.timeline.forEach(t => {
       t.related_entity_ids.forEach(id => {
@@ -257,11 +273,12 @@ export const generateHints = (data: CaseData): AnalyticalHint[] => {
 
   entityCounts.forEach((count, id) => {
       const totalEvents = data.timeline.length;
-      if (totalEvents > 5 && count > (totalEvents * 0.3)) { // Appears in > 30% of events
+      if (totalEvents > 5 && count > (totalEvents * 0.3)) { 
           const entName = getEntityName(id);
           hints.push({
               type: 'Frequency',
-              message: `Recurrent Entity: '${entName}' appears in ${count} events (${((count/totalEvents)*100).toFixed(0)}% of timeline).`,
+              // NEUTRAL LANGUAGE ENFORCEMENT
+              message: `Recurrent Entity: '${entName}' is present in ${count} events (${((count/totalEvents)*100).toFixed(0)}% of timeline).`,
               entity_ids: [id],
               source_attribution: [SourceType.Other],
               confidence: ConfidenceLevel.High
@@ -272,7 +289,7 @@ export const generateHints = (data: CaseData): AnalyticalHint[] => {
   return hints;
 };
 
-// --- NEW REASONING HELPERS ---
+// --- REASONING HELPERS ---
 
 export const generateOpenQuestions = (hints: AnalyticalHint[]): string[] => {
     const questions: string[] = [];
@@ -281,17 +298,17 @@ export const generateOpenQuestions = (hints: AnalyticalHint[]): string[] => {
         
         switch (h.type) {
             case 'Gap':
-                questions.push(`What investigative steps can cover the ${h.message.match(/[\d\.]+/)?.[0] || 'detected'} hour timeline gap? Are CDRs or CCTV available?`);
+                questions.push(`What investigative steps can cover the ${h.message.match(/[\d\.]+/)?.[0] || 'detected'} hour timeline gap?`);
                 break;
             case 'Conflict':
-                questions.push(`Can independent verification clarify the location of ${entName} during the conflicting timeframe?`);
+                questions.push(`Can independent verification clarify the location of ${entName} during the detected inconsistency?`);
                 questions.push(`Is a device time calibration check required for the conflicting sources?`);
                 break;
             case 'Variance':
-                questions.push(`Does the witness recollection of ${entName}'s actions align with technical timestamps, or is there a perception error?`);
+                questions.push(`Does the witness recollection of ${entName}'s actions align with technical timestamps?`);
                 break;
             case 'Frequency':
-                questions.push(`What is the nature of ${entName}'s repeated presence? Is this consistent with their routine or role?`);
+                questions.push(`What is the nature of ${entName}'s repeated presence? Is this consistent with established routines?`);
                 break;
         }
     });
@@ -312,4 +329,44 @@ export const generateMissingDataChecklist = (data: CaseData): { item: string, st
         type: c.type,
         status: data.timeline.some(t => t.source === c.type) || data.entities.some(e => e.source === c.type) ? 'Present' : 'Missing'
     }));
+};
+
+// --- CASE READINESS SUMMARY ---
+export const calculateCaseReadiness = (data: CaseData, hints: AnalyticalHint[]) => {
+  const sources = new Set<string>();
+  data.timeline.forEach(t => sources.add(t.source));
+  data.entities.forEach(e => sources.add(e.source));
+
+  const gaps = hints.filter(h => h.type === 'Gap');
+  const hasMajorGaps = gaps.length > 0;
+  
+  let completeness = 0;
+  const timeline = getNormalizedTimeline(data);
+  if (timeline.length > 1) {
+      const start = new Date(timeline[0].event.datetime).getTime();
+      const end = new Date(timeline[timeline.length - 1].event.datetime).getTime();
+      const totalDuration = end - start;
+      
+      let gapDuration = 0;
+      // Re-calculate specific gap durations strictly for the metric
+      for (let i = 0; i < timeline.length - 1; i++) {
+          const s = new Date(timeline[i].event.datetime).getTime();
+          const e = new Date(timeline[i+1].event.datetime).getTime();
+          if (e - s > 1000 * 60 * 60 * 4) { // 4 hours
+              gapDuration += (e - s);
+          }
+      }
+      
+      if (totalDuration > 0) {
+        completeness = Math.max(0, 100 - ((gapDuration / totalDuration) * 100));
+      } else {
+        completeness = 100; // Single point
+      }
+  }
+
+  return {
+      completeness: Math.round(completeness),
+      sourcesCovered: Array.from(sources),
+      hasMajorGaps
+  };
 };

@@ -33,6 +33,7 @@ export interface Entity {
   source: SourceType;
   notes: string;
   time_offset_seconds?: number; // For CCTV normalization
+  file_hash?: string; // SHA-256 for data integrity
 }
 
 export interface Relationship {
@@ -73,4 +74,5 @@ export interface AnalyticalHint {
   related_event_ids?: string[];
   source_attribution: SourceType[];
   confidence: ConfidenceLevel;
+  timestamp?: string; // For reporting context
 }
