@@ -1,0 +1,5 @@
+{
+  "name": "CaseCanvas - Offline Investigation Tool",
+  "description": "A single-user, offline investigation support tool for analyzing police-collected case data, producing timelines and relationship graphs.",
+  "requestFramePermissions": []
+}
