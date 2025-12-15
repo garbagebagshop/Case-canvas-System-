@@ -1,3 +1,4 @@
+
 export enum EntityType {
   Person = 'Person',
   Phone = 'Phone',
@@ -31,6 +32,7 @@ export interface Entity {
   description: string;
   source: SourceType;
   notes: string;
+  time_offset_seconds?: number; // For CCTV normalization
 }
 
 export interface Relationship {
@@ -65,7 +67,10 @@ export interface CaseData {
 }
 
 export interface AnalyticalHint {
-  type: 'Pattern' | 'Gap' | 'Conflict';
+  type: 'Pattern' | 'Gap' | 'Conflict' | 'Variance' | 'Frequency';
   message: string;
   entity_ids?: string[];
+  related_event_ids?: string[];
+  source_attribution: SourceType[];
+  confidence: ConfidenceLevel;
 }

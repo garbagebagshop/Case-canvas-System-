@@ -1,6 +1,7 @@
-import React from 'react';
+
+import React, { useMemo } from 'react';
 import { TimelineEvent, SourceType } from '../types';
-import { getEntityName, deleteTimelineEvent } from '../services/caseService';
+import { getEntityName, deleteTimelineEvent, getNormalizedTimeline, getCaseData } from '../services/caseService';
 
 interface TimelineViewProps {
   events: TimelineEvent[];
@@ -24,7 +25,15 @@ const SourceBadge: React.FC<{ source: SourceType }> = ({ source }) => {
 };
 
 export const TimelineView: React.FC<TimelineViewProps> = ({ events, onUpdate }) => {
-  const sortedEvents = [...events].sort((a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime());
+  // Use the normalized timeline service which handles offsets
+  const normalizedEvents = useMemo(() => {
+     // We need to fetch the full case data to get entities for normalization
+     const fullData = getCaseData(); 
+     // We only want to normalize the events passed in props, but we need entity context.
+     // If 'events' prop is filtered, this might need adjustment, but assuming full timeline for now.
+     // To be safe, let's just use the helper on the full data set and filter if needed.
+     return getNormalizedTimeline(fullData).filter(n => events.some(e => e.event_id === n.event.event_id));
+  }, [events]);
 
   const handleDelete = (id: string) => {
     if (confirm("Are you sure you want to remove this event?")) {
@@ -33,7 +42,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ events, onUpdate }) 
     }
   };
 
-  if (sortedEvents.length === 0) {
+  if (normalizedEvents.length === 0) {
       return (
           <div className="text-center py-12 bg-slate-50 rounded-xl border-2 border-dashed border-slate-200">
               <p className="text-slate-400">No events recorded in the timeline yet.</p>
@@ -44,9 +53,10 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ events, onUpdate }) 
   return (
     <div className="flow-root relative px-2 sm:px-4">
       <ul role="list" className="-mb-8">
-        {sortedEvents.map((event, eventIdx) => {
-          const isLast = eventIdx === sortedEvents.length - 1;
-          const prevEvent = eventIdx > 0 ? sortedEvents[eventIdx - 1] : null;
+        {normalizedEvents.map((item, eventIdx) => {
+          const { event, isOffset, originalTime, offsetAmount } = item;
+          const isLast = eventIdx === normalizedEvents.length - 1;
+          const prevEvent = eventIdx > 0 ? normalizedEvents[eventIdx - 1].event : null;
           
           let hasGap = false;
           if (prevEvent) {
@@ -62,8 +72,9 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ events, onUpdate }) 
                 <div className="relative pb-8">
                    <div className="absolute top-4 left-6 -ml-px h-full w-0.5 bg-dashed bg-slate-300" aria-hidden="true" />
                    <div className="relative flex space-x-3 items-center ml-2">
-                      <div className="bg-orange-50 text-orange-600 px-3 py-1 rounded-full border border-orange-200 text-[10px] font-bold uppercase tracking-wide z-10 shadow-sm">
-                        Significant Time Gap detected
+                      <div className="bg-orange-50 text-orange-600 px-3 py-1 rounded-full border border-orange-200 text-[10px] font-bold uppercase tracking-wide z-10 shadow-sm flex items-center gap-1">
+                         <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        Significant Time Gap
                       </div>
                    </div>
                 </div>
@@ -86,7 +97,14 @@ export const TimelineView: React.FC<TimelineViewProps> = ({ events, onUpdate }) 
                       <div className="text-sm font-medium text-slate-400 mb-1 flex items-center gap-2">
                         {new Date(event.datetime).toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })}
                         <span className="w-1 h-1 bg-slate-300 rounded-full"></span>
-                        {new Date(event.datetime).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                        <span className={isOffset ? "font-bold text-blue-600" : ""}>
+                            {new Date(event.datetime).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        </span>
+                        {isOffset && (
+                             <span className="ml-2 text-[10px] bg-yellow-50 text-yellow-700 px-1.5 py-0.5 rounded border border-yellow-100" title={`Original: ${new Date(originalTime).toLocaleTimeString()}`}>
+                                {offsetAmount > 0 ? '+' : ''}{offsetAmount}s adj.
+                             </span>
+                        )}
                       </div>
                       <p className="text-base font-semibold text-slate-800 leading-snug">{event.description}</p>
                       <div className="mt-3 flex flex-wrap gap-2">

@@ -1,3 +1,4 @@
+
 import React, { useState, useMemo, useEffect } from 'react';
 import { getCaseData, generateHints, resetCaseData } from './services/caseService';
 import { TimelineView } from './components/TimelineView';
@@ -49,6 +50,7 @@ const App: React.FC = () => {
 
   const refreshData = () => setDataVersion(v => v + 1);
 
+  // Poll for changes
   useEffect(() => {
     const interval = setInterval(() => setDataVersion(v => v + 1), 2000);
     return () => clearInterval(interval);
