@@ -2,26 +2,51 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>CaseCanvas - Offline Intelligence</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
         theme: {
           extend: {
+            fontFamily: {
+              sans: ['Inter', 'sans-serif'],
+            },
             colors: {
               slate: {
                 850: '#1e293b',
               }
+            },
+            boxShadow: {
+              'soft': '0 4px 20px -2px rgba(0, 0, 0, 0.05)',
+              'card': '0 0 0 1px rgba(0,0,0,0.03), 0 2px 8px rgba(0,0,0,0.04)',
             }
           }
         }
       }
     </script>
     <style>
+      body {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+      
+      /* Hide scrollbar for Chrome, Safari and Opera */
+      .scrollbar-hide::-webkit-scrollbar {
+          display: none;
+      }
+      /* Hide scrollbar for IE, Edge and Firefox */
+      .scrollbar-hide {
+          -ms-overflow-style: none;  /* IE and Edge */
+          scrollbar-width: none;  /* Firefox */
+      }
+
       @media print {
         @page {
-          margin: 1cm;
+          margin: 0.5cm;
         }
         
         .no-print {
@@ -31,9 +56,9 @@
         body {
           background-color: white;
           color: black;
+          font-size: 12px;
         }
 
-        /* Ensure main content takes full width */
         main {
           margin: 0 !important;
           padding: 0 !important;
@@ -41,35 +66,33 @@
           max-width: none !important;
         }
 
-        /* Flatten shadows and borders for print */
-        .shadow, .shadow-lg, .shadow-sm {
+        .shadow, .shadow-lg, .shadow-sm, .shadow-md, .shadow-soft, .shadow-card {
           box-shadow: none !important;
         }
         
-        .border {
-          border: 1px solid #ddd !important;
+        .border, .border-t, .border-b {
+          border-color: #ddd !important;
         }
 
-        /* Expand scrollable areas */
-        .overflow-x-auto, .overflow-y-auto {
-          overflow: visible !important;
-          height: auto !important;
-          max-height: none !important;
+        /* Ensure graphs and maps print well */
+        svg {
+          max-width: 100%;
         }
       }
     </style>
   <script type="importmap">
 {
   "imports": {
-    "react/": "https://esm.sh/react@^19.2.3/",
-    "react": "https://esm.sh/react@^19.2.3",
-    "d3": "https://esm.sh/d3@^7.9.0",
-    "react-dom/": "https://esm.sh/react-dom@^19.2.3/"
+    "react/": "https://esm.sh/react@18.3.1/",
+    "react": "https://esm.sh/react@18.3.1",
+    "d3": "https://esm.sh/d3@7.9.0",
+    "react-dom/": "https://esm.sh/react-dom@18.3.1/"
   }
 }
 </script>
 </head>
-  <body class="bg-gray-100">
+  <body class="bg-slate-50 text-slate-900">
     <div id="root"></div>
+    <script type="module" src="/index.tsx"></script>
   </body>
 </html>
