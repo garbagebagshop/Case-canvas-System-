@@ -1,10 +1,10 @@
 
 import { CaseData, Entity, Relationship, TimelineEvent, AnalyticalHint, SourceType, EntityType, ConfidenceLevel } from '../types';
-import { MOCK_CASE } from '../constants';
+import { MOCK_CASE, EMPTY_CASE } from '../constants';
 
 const STORAGE_KEY = 'case_canvas_data';
 
-// Load initial data from LocalStorage or fall back to MOCK_CASE
+// Load initial data from LocalStorage or fall back to EMPTY_CASE (plain start)
 const loadData = (): CaseData => {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
@@ -14,7 +14,7 @@ const loadData = (): CaseData => {
   } catch (e) {
     console.error("Failed to load local data", e);
   }
-  return { ...MOCK_CASE };
+  return { ...EMPTY_CASE };
 };
 
 let currentCase: CaseData = loadData();
@@ -44,13 +44,28 @@ export const exportCaseData = () => {
   const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentCase, null, 2));
   const downloadAnchorNode = document.createElement('a');
   downloadAnchorNode.setAttribute("href", dataStr);
-  downloadAnchorNode.setAttribute("download", `${currentCase.case_id}_backup_${new Date().toISOString().split('T')[0]}.json`);
+  downloadAnchorNode.setAttribute("download", `${currentCase.case_id || 'case'}_backup_${new Date().toISOString().split('T')[0]}.json`);
   document.body.appendChild(downloadAnchorNode);
   downloadAnchorNode.click();
   downloadAnchorNode.remove();
 };
 
 // --- CRUD OPERATIONS ---
+
+export const createNewCase = (meta: { case_id: string, title: string, jurisdiction: string, description: string }) => {
+    currentCase = {
+        ...EMPTY_CASE,
+        ...meta,
+        start_date: new Date().toISOString().split('T')[0],
+        status: 'Open'
+    };
+    saveData();
+};
+
+export const loadDemoData = () => {
+    currentCase = { ...MOCK_CASE };
+    saveData();
+};
 
 export const addEntity = (entity: Entity) => {
   currentCase = {
@@ -103,7 +118,8 @@ export const deleteTimelineEvent = (eventId: string) => {
 };
 
 export const resetCaseData = () => {
-  currentCase = { ...MOCK_CASE };
+  // Resets to empty state
+  currentCase = { ...EMPTY_CASE };
   saveData();
 };
 

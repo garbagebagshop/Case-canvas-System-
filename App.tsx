@@ -1,6 +1,6 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { getCaseData, generateHints, resetCaseData, exportCaseData } from './services/caseService';
+import { getCaseData, generateHints, resetCaseData, exportCaseData, createNewCase, loadDemoData } from './services/caseService';
 import { TimelineView } from './components/TimelineView';
 import { RelationshipGraph } from './components/RelationshipGraph';
 import { RelationshipBuilder } from './components/RelationshipBuilder';
@@ -35,11 +35,110 @@ const StatCard: React.FC<{ title: string; value: number; color: string; icon: Re
             <h3 className="text-3xl font-bold text-slate-800 tracking-tight">{value}</h3>
           </div>
           <div className={`p-3 rounded-xl ${color} bg-opacity-10 text-opacity-100`}>
-              {React.cloneElement(icon as React.ReactElement, { className: `w-6 h-6 ${color.replace('bg-', 'text-').replace('-500', '-600')}` })}
+              {React.cloneElement(icon as React.ReactElement<{ className?: string }>, { className: `w-6 h-6 ${color.replace('bg-', 'text-').replace('-500', '-600')}` })}
           </div>
       </div>
   </div>
 );
+
+// New Case Form Component
+const CreateCaseForm: React.FC<{ onCreate: (data: any) => void; onLoadDemo: () => void }> = ({ onCreate, onLoadDemo }) => {
+    const [formData, setFormData] = useState({
+        case_id: '',
+        title: '',
+        jurisdiction: '',
+        description: ''
+    });
+
+    return (
+        <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
+            <div className="text-center mb-8">
+                <div className="bg-slate-900 rounded-xl p-3 inline-flex shadow-lg shadow-blue-900/20 mb-4">
+                    <svg className="w-10 h-10 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                </div>
+                <h1 className="text-3xl font-bold text-slate-900">Case<span className="text-blue-600">Canvas</span></h1>
+                <p className="text-slate-500 mt-2">Offline Investigative Intelligence Tool</p>
+            </div>
+
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-8 border border-slate-100">
+                <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                    <span className="w-2 h-6 bg-blue-500 rounded-full"></span>
+                    Start New Investigation
+                </h2>
+                
+                <div className="space-y-4">
+                    <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Case ID</label>
+                        <input 
+                            type="text" 
+                            className="w-full border-slate-200 rounded-lg p-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                            placeholder="e.g. CASE-2024-001"
+                            value={formData.case_id}
+                            onChange={e => setFormData({...formData, case_id: e.target.value})}
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Title</label>
+                        <input 
+                            type="text" 
+                            className="w-full border-slate-200 rounded-lg p-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                            placeholder="Brief case title"
+                            value={formData.title}
+                            onChange={e => setFormData({...formData, title: e.target.value})}
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Jurisdiction</label>
+                        <input 
+                            type="text" 
+                            className="w-full border-slate-200 rounded-lg p-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                            placeholder="District or Station"
+                            value={formData.jurisdiction}
+                            onChange={e => setFormData({...formData, jurisdiction: e.target.value})}
+                        />
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Description</label>
+                        <textarea 
+                            className="w-full border-slate-200 rounded-lg p-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all resize-none"
+                            rows={3}
+                            placeholder="Initial incident details..."
+                            value={formData.description}
+                            onChange={e => setFormData({...formData, description: e.target.value})}
+                        />
+                    </div>
+
+                    <button 
+                        onClick={() => onCreate(formData)}
+                        disabled={!formData.case_id || !formData.title}
+                        className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-blue-900/10 mt-2"
+                    >
+                        Create Case File
+                    </button>
+                    
+                    <div className="relative flex py-2 items-center">
+                        <div className="flex-grow border-t border-slate-100"></div>
+                        <span className="flex-shrink-0 mx-4 text-xs text-slate-400">OR</span>
+                        <div className="flex-grow border-t border-slate-100"></div>
+                    </div>
+
+                    <button 
+                        onClick={onLoadDemo}
+                        className="w-full bg-white text-slate-600 border border-slate-200 py-2.5 rounded-xl font-medium hover:bg-slate-50 transition-colors text-sm"
+                    >
+                        Load Example Project
+                    </button>
+                </div>
+            </div>
+            <div className="mt-8 text-center text-xs text-slate-400 max-w-sm">
+                Secure & Offline-First. No data leaves this device. 
+                <br/>Compatible with Chrome, Edge, and Firefox.
+            </div>
+        </div>
+    );
+};
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>(Tab.Dashboard);
@@ -50,6 +149,7 @@ const App: React.FC = () => {
   
   // Read-only logic for closed/archived cases
   const isReadOnly = caseData.status === 'Closed' || caseData.status === 'Archived';
+  const hasActiveCase = !!caseData.case_id;
 
   const refreshData = () => setDataVersion(v => v + 1);
 
@@ -63,11 +163,22 @@ const App: React.FC = () => {
   const handleExport = () => exportCaseData();
 
   const handleReset = () => {
-      if(confirm("This will wipe all local changes and reset to the mock case. Continue?")) {
+      if(confirm("Are you sure you want to close this case? Unsaved changes will be lost if not exported.")) {
           resetCaseData();
           refreshData();
+          setActiveTab(Tab.Dashboard);
       }
   };
+
+  const handleCreateCase = (data: any) => {
+      createNewCase(data);
+      refreshData();
+  };
+
+  const handleLoadDemo = () => {
+      loadDemoData();
+      refreshData();
+  }
 
   const renderContent = () => {
     switch (activeTab) {
@@ -177,6 +288,10 @@ const App: React.FC = () => {
     }
   };
 
+  if (!hasActiveCase) {
+      return <CreateCaseForm onCreate={handleCreateCase} onLoadDemo={handleLoadDemo} />;
+  }
+
   return (
     <div className="min-h-screen bg-slate-50/50 flex flex-col font-sans text-slate-900 selection:bg-blue-100 selection:text-blue-900">
       {/* Header */}
@@ -200,14 +315,12 @@ const App: React.FC = () => {
              >
                Export Backup
              </button>
-             {!isReadOnly && (
-                <button
+             <button
                 onClick={handleReset}
                 className="text-xs font-medium text-red-500 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors"
-                >
-                Reset
-                </button>
-             )}
+             >
+                Close Case
+             </button>
              <button 
                onClick={handlePrint}
                className="inline-flex items-center px-3 py-1.5 border border-slate-200 text-xs font-semibold rounded-lg text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"

@@ -1,4 +1,17 @@
+
 import { CaseData, ConfidenceLevel, EntityType, SourceType } from './types';
+
+export const EMPTY_CASE: CaseData = {
+  case_id: '',
+  title: '',
+  description: '',
+  jurisdiction: '',
+  start_date: '',
+  status: 'Open',
+  entities: [],
+  relationships: [],
+  timeline: []
+};
 
 export const MOCK_CASE: CaseData = {
   case_id: 'CASE-2023-0042',
