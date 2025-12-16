@@ -1,5 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import * as d3 from 'd3';
+import { 
+  select, 
+  forceSimulation, 
+  forceLink, 
+  forceManyBody, 
+  forceCenter, 
+  forceCollide, 
+  drag as d3Drag, 
+  Simulation, 
+  SimulationNodeDatum 
+} from 'd3';
 import { Entity, Relationship, EntityType } from '../types';
 
 interface RelationshipGraphProps {
@@ -31,9 +41,9 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({ entities, 
     const height = 600;
 
     // Clear previous render
-    d3.select(svgRef.current).selectAll("*").remove();
+    select(svgRef.current).selectAll("*").remove();
 
-    const svg = d3.select(svgRef.current)
+    const svg = select(svgRef.current)
       .attr("viewBox", [0, 0, width, height])
       .style("width", "100%")
       .style("height", "100%"); // Allow CSS to control height
@@ -43,11 +53,11 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({ entities, 
     const links = relationships.map(r => ({ ...r, source: r.from_entity_id, target: r.to_entity_id }));
 
     // Simulation setup
-    const simulation = d3.forceSimulation(nodes as any)
-      .force("link", d3.forceLink(links).id((d: any) => d.id).distance(120))
-      .force("charge", d3.forceManyBody().strength(-300))
-      .force("center", d3.forceCenter(width / 2, height / 2))
-      .force("collide", d3.forceCollide().radius(40));
+    const simulation = forceSimulation(nodes as any)
+      .force("link", forceLink(links).id((d: any) => d.id).distance(120))
+      .force("charge", forceManyBody().strength(-300))
+      .force("center", forceCenter(width / 2, height / 2))
+      .force("collide", forceCollide().radius(40));
 
     // Arrow marker
     svg.append("defs").selectAll("marker")
@@ -150,7 +160,7 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({ entities, 
       // Update bbox for link label background
       linkLabel.each(function(d, i) {
          const bbox = (this as SVGGraphicsElement).getBBox();
-         d3.select(linkLabelBg.nodes()[i])
+         select(linkLabelBg.nodes()[i])
             .attr("x", bbox.x - 2)
             .attr("y", bbox.y - 2)
             .attr("width", bbox.width + 4)
@@ -170,12 +180,12 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({ entities, 
         .attr("y", (d: any) => d.y);
     });
 
-    function drag(simulation: d3.Simulation<d3.SimulationNodeDatum, undefined>) {
+    function drag(simulation: Simulation<SimulationNodeDatum, undefined>) {
       function dragstarted(event: any) {
         if (!event.active) simulation.alphaTarget(0.3).restart();
         event.subject.fx = event.subject.x;
         event.subject.fy = event.subject.y;
-        d3.select(event.sourceEvent.target).style("cursor", "grabbing");
+        select(event.sourceEvent.target).style("cursor", "grabbing");
       }
 
       function dragged(event: any) {
@@ -187,10 +197,10 @@ export const RelationshipGraph: React.FC<RelationshipGraphProps> = ({ entities, 
         if (!event.active) simulation.alphaTarget(0);
         event.subject.fx = null;
         event.subject.fy = null;
-        d3.select(event.sourceEvent.target).style("cursor", "grab");
+        select(event.sourceEvent.target).style("cursor", "grab");
       }
 
-      return d3.drag()
+      return d3Drag()
         .on("start", dragstarted)
         .on("drag", dragged)
         .on("end", dragended);

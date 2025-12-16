@@ -160,27 +160,149 @@ export const getNormalizedTimeline = (data: CaseData): { event: TimelineEvent, o
   }).sort((a, b) => new Date(a.event.datetime).getTime() - new Date(b.event.datetime).getTime());
 };
 
-export const analyzeDocumentText = (text: string) => {
-  const datePattern = /(\d{4}-\d{2}-\d{2})|(\d{1,2}:\d{2}(?::\d{2})?)|(\d{1,2}\/\d{1,2}\/\d{2,4})/g;
-  const potentialDates = text.match(datePattern) || [];
+// --- CONTEXTUAL ANALYSIS SERVICE ---
 
-  const phonePattern = /\b\d{10,13}\b/g;
-  const potentialPhones = text.match(phonePattern) || [];
+export interface SuggestedEvent {
+    datetime: string; // ISO or partial
+    description: string;
+    confidence: ConfidenceLevel;
+    originalText: string;
+    requiresDateConfirmation: boolean;
+}
 
-  const emailPattern = /\b[\w\.-]+@[\w\.-]+\.\w{2,4}\b/g;
-  const potentialEmails = text.match(emailPattern) || [];
+export interface SuggestedEntity {
+    name: string;
+    type: EntityType;
+    context: string;
+}
 
-  const namePattern = /([A-Z][a-z]+(?:\s[A-Z][a-z]+)*)/g;
-  const potentialNames = [...new Set(text.match(namePattern) || [])]
-    .filter(w => w.length > 3)
-    .filter(w => !['The', 'This', 'That', 'What', 'When', 'Where', 'Then', 'There'].includes(w));
+// Helper to standardise DD/MM/YYYY or YYYY-MM-DD to YYYY-MM-DD
+const normalizeDateStr = (dateStr: string): string | null => {
+    if (dateStr.match(/^\d{4}-\d{2}-\d{2}$/)) return dateStr;
+    
+    // Handle DD/MM/YYYY or DD-MM-YYYY
+    const match = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (match) {
+        const [_, day, month, year] = match;
+        return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+    }
+    return null;
+};
 
-  return {
-    potentialDates: [...new Set(potentialDates)],
-    potentialEntities: [...new Set([...potentialNames])],
-    potentialPhones: [...new Set(potentialPhones)],
-    potentialEmails: [...new Set(potentialEmails)]
-  };
+export const analyzeContextualData = (text: string, sourceType: SourceType): { events: SuggestedEvent[], entities: SuggestedEntity[] } => {
+    const events: SuggestedEvent[] = [];
+    const entities: SuggestedEntity[] = [];
+
+    // 1. Determine Base Confidence based on Source
+    let baseConfidence = ConfidenceLevel.Medium;
+    if ([SourceType.CCTV, SourceType.CDR, SourceType.Seizure].includes(sourceType)) {
+        baseConfidence = ConfidenceLevel.High;
+    } else if (sourceType === SourceType.Witness) {
+        baseConfidence = ConfidenceLevel.Low;
+    }
+
+    // 2. Split text into logical segments (sentences)
+    // Basic split by punctuation
+    const sentences = text.match(/[^.!?\n]+[.!?\n]+/g) || [text];
+    
+    let currentContextDate: string | null = null;
+    
+    // Regex Patterns
+    // Supports: YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY
+    const dateRegex = /(\d{4}-\d{2}-\d{2})|(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4})/;
+    // Supports: HH:MM, HH:MM:SS, with optional AM/PM
+    const timeRegex = /(\d{1,2}:\d{2}(?::\d{2})?(?:\s?[AaPp][Mm])?)/;
+    
+    const phoneRegex = /\b\d{10,13}\b/g;
+    const emailRegex = /\b[\w\.-]+@[\w\.-]+\.\w{2,4}\b/g;
+    // Vehicles: Simple patterns for plates or common keywords
+    const vehicleRegex = /\b([A-Z]{2}[ -]?\d{1,2}[ -]?[A-Z]{1,2}[ -]?\d{4})\b|(\b(Honda|Toyota|Ford|Sedan|SUV|Bike|Motorcycle|Car)\b)/i;
+    // Names: Capitalized words (heuristic)
+    const nameRegex = /([A-Z][a-z]+(?:\s[A-Z][a-z]+)+)/g; 
+
+    for (const sentence of sentences) {
+        const cleanSentence = sentence.trim();
+        if (!cleanSentence) continue;
+
+        // A. Date Context Extraction
+        const dateMatch = cleanSentence.match(dateRegex);
+        if (dateMatch) {
+            const normalized = normalizeDateStr(dateMatch[0]);
+            if (normalized) {
+                currentContextDate = normalized;
+            }
+        }
+
+        // B. Event Extraction (Time-based)
+        const timeMatch = cleanSentence.match(timeRegex);
+        if (timeMatch) {
+            const timeStr = timeMatch[0];
+            let finalDateTime = timeStr;
+            let requiresDate = true;
+            let eventConfidence = baseConfidence;
+
+            // Check for explicit "next day" or "following day" which creates ambiguity without explicit date
+            const isNextDay = /\b(next day|following day|tomorrow)\b/i.test(cleanSentence);
+
+            if (currentContextDate && !isNextDay) {
+                // Combine context date + found time
+                finalDateTime = `${currentContextDate} ${timeStr}`;
+                requiresDate = false;
+            } else {
+                // If we found a time but no date (or ambiguous next day), downgrade confidence and require manual check
+                eventConfidence = ConfidenceLevel.Low;
+            }
+
+            // Create context-aware title from sentence
+            const title = cleanSentence.replace(/[\r\n]+/g, ' ').substring(0, 150);
+
+            events.push({
+                datetime: finalDateTime,
+                description: title,
+                confidence: eventConfidence,
+                originalText: cleanSentence,
+                requiresDateConfirmation: requiresDate
+            });
+        }
+
+        // C. Entity Suggestion
+        
+        // 1. Phones
+        const phones = cleanSentence.match(phoneRegex) || [];
+        phones.forEach(p => entities.push({ name: p, type: EntityType.Phone, context: 'Found phone number' }));
+
+        // 2. Emails
+        const emails = cleanSentence.match(emailRegex) || [];
+        emails.forEach(e => entities.push({ name: e, type: EntityType.Account, context: 'Found email address' }));
+
+        // 3. Vehicles
+        const vehicleMatch = cleanSentence.match(vehicleRegex);
+        if (vehicleMatch) {
+            entities.push({ name: vehicleMatch[0], type: EntityType.Vehicle, context: cleanSentence.substring(0, 50) + '...' });
+        }
+
+        // 4. Persons / Names
+        const names: string[] = cleanSentence.match(nameRegex) || [];
+        names.forEach(n => {
+            // Filter out common false positives (Start of sentence words usually capitalised)
+            if (!['The', 'This', 'That', 'When', 'Where', 'Then', 'What', 'However', 'After', 'Before'].includes(n.split(' ')[0])) {
+                entities.push({ name: n, type: EntityType.Person, context: cleanSentence.substring(0, 50) + '...' });
+            }
+        });
+        
+        // 5. Locations (Simple heuristic looking for "at [Proper Noun]")
+        const locMatch = cleanSentence.match(/\b(at|in|near)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)*)/);
+        if (locMatch && locMatch[2] && locMatch[2].length > 3) {
+             entities.push({ name: locMatch[2], type: EntityType.Location, context: cleanSentence.substring(0, 50) + '...' });
+        }
+    }
+
+    // Deduplicate entities by name
+    const uniqueEntitiesMap = new Map();
+    entities.forEach(e => uniqueEntitiesMap.set(e.name, e));
+    const uniqueEntities = Array.from(uniqueEntitiesMap.values());
+
+    return { events, entities: uniqueEntities };
 };
 
 export const generateHints = (data: CaseData): AnalyticalHint[] => {
